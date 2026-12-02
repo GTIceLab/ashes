@@ -69,6 +69,16 @@ def main():
             compile_args = json.load(f)
     
 
+    # ---- FG weights: apply_weights / weights_file in synthesis_settings.json ----
+    from ashes_fg.asic.weights import apply_weights_from_settings, WeightsError
+    try:
+        applied = apply_weights_from_settings(compile_args, globals_dict, project_dir)
+    except WeightsError as error:
+        raise SystemExit(f"Weights error: {error}")
+    for name, (rows, cols) in (applied or {}).items():
+        print(f"Weights applied: {name} ({rows}x{cols})")
+
+
     # ---- load routing settings ----
     config_path = project_dir / "router_settings.json"
     qparams = {}

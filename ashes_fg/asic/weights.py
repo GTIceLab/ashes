@@ -11,7 +11,7 @@ the Python design, e.g. for Trail.py::
     }
 
 Entry [r][c] is drain line r x gate line c; [0][0] is the top-left device.
-There are no defaults: every programmable instance must have an entry.
+Values are currents in amps. There are no defaults: every programmable instance must have an entry.
 """
 import difflib
 import json
@@ -102,3 +102,22 @@ def apply_weights(namespace, weights_path):
     for name, cell in cells.items():
         cell.weights = [[float(v) for v in row] for row in data[name]]
     return {name: tuple(cell.weight_shape) for name, cell in cells.items()}
+
+
+def apply_weights_from_settings(settings, namespace, project_dir):
+    """Handle the ``apply_weights`` and ``weights_file`` keys of synthesis_settings.json.
+
+    Both keys are removed from ``settings``, because they are not compile()
+    arguments. ``weights_file`` is relative to the design's folder.
+    Returns {name: (rows, cols)} if weights were applied, or None if
+    ``apply_weights`` is 0 or absent.
+    """
+    flag = settings.pop("apply_weights", 0)
+    weights_file = settings.pop("weights_file", None)
+    if isinstance(flag, bool) or flag not in (0, 1):
+        raise WeightsError(f"apply_weights must be 0 or 1, got {flag!r}")
+    if flag == 0:
+        return None
+    if not weights_file:
+        raise WeightsError("apply_weights is 1 but no weights_file is set in synthesis_settings.json")
+    return apply_weights(namespace, Path(project_dir) / weights_file)

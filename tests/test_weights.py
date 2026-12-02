@@ -142,3 +142,40 @@ def test_same_instance_under_two_names(tmp_path):
     ns = design(); ns["alias"] = ns["VMMs"]
     with pytest.raises(WeightsError, match="bound to two names"):
         apply_weights(ns, write(tmp_path, good_weights()))
+
+
+# --- synthesis_settings.json switch ------------------------------------------
+
+from ashes_fg.asic.weights import apply_weights_from_settings
+
+
+def test_settings_absent_means_off(tmp_path):
+    settings, ns = {"process": "sky_130nm"}, design()
+    assert apply_weights_from_settings(settings, ns, tmp_path) is None
+    assert settings == {"process": "sky_130nm"}
+    assert ns["VMMs"].weights is None
+
+
+def test_settings_off_removes_keys(tmp_path):
+    settings = {"process": "sky_130nm", "apply_weights": 0, "weights_file": "w.json"}
+    assert apply_weights_from_settings(settings, design(), tmp_path) is None
+    assert settings == {"process": "sky_130nm"}  # safe to pass to compile(**settings)
+
+
+def test_settings_on_applies_relative_to_project_dir(tmp_path):
+    write(tmp_path, good_weights())  # tmp_path / "weights.json"
+    settings, ns = {"apply_weights": 1, "weights_file": "weights.json"}, design()
+    assert apply_weights_from_settings(settings, ns, tmp_path) == {"VMMs": (16, 8), "TAs": (8, 1)}
+    assert settings == {}
+    assert ns["TAs"].weights == [[1e-6]] * 8
+
+
+@pytest.mark.parametrize("flag", [2, -1, "1", True, None])
+def test_settings_flag_must_be_0_or_1(tmp_path, flag):
+    with pytest.raises(WeightsError, match="apply_weights must be 0 or 1"):
+        apply_weights_from_settings({"apply_weights": flag}, design(), tmp_path)
+
+
+def test_settings_on_without_file(tmp_path):
+    with pytest.raises(WeightsError, match="no weights_file is set"):
+        apply_weights_from_settings({"apply_weights": 1}, design(), tmp_path)
