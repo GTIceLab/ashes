@@ -73,6 +73,32 @@ def logical_pin_interface(pin_order, pin_meta, process_coordinates="xy", pin_map
 	return logical_order, logical_meta, native_names
 
 
+DRAIN_PIN = "Vd_P"
+GATE_PIN = "Vg"
+
+
+def weight_shape_expr(pin_meta, drain_base=DRAIN_PIN, gate_base=GATE_PIN):
+	"""Return the weight-matrix shape as Python source text, e.g. '(4*self.dim[0],2*self.dim[1])'.
+
+	rows = drain lines, cols = gate lines. Each line appears on two opposite sides
+	(e.g. Vd_P_w and Vd_P_e are the same wires), so each base name is counted once.
+	Returns None for cells without both a drain and a gate bus (no FG weight matrix).
+	"""
+	found = {}
+	for name, direction, width in pin_meta:
+		base = re.sub(r'_[nesw]$', '', name)
+		if base not in (drain_base, gate_base):
+			continue
+		axis = "0" if direction in ("W", "E") else "1"
+		expr = f"{width}*self.dim[{axis}]"
+		if base in found and found[base] != expr:
+			raise ValueError(f"{name}: width {expr} does not match the opposite side ({found[base]})")
+		found.setdefault(base, expr)
+	if drain_base in found and gate_base in found:
+		return f"({found[drain_base]},{found[gate_base]})"
+	return None
+
+
 def render_class(class_name, pin_order, pin_meta, cell_dimension, native_names=None):
 	args = ["self", "circuit", "island=None", "dim=(1,1)"]
 	args.extend(f"{pin}=None" for pin in pin_order)
@@ -99,6 +125,13 @@ def render_class(class_name, pin_order, pin_meta, cell_dimension, native_names=N
 		lines.append(
 			f"        self.{name} = Port(circuit,self,{name!r},{direction!r},{width}*self.dim[{axis}]{mapping_arg})"
 		)
+
+	shape = weight_shape_expr(pin_meta)
+	if shape:
+		lines.append("")
+		lines.append("        # FG weight matrix: rows = drain lines, cols = gate lines, (0,0) = top-left")
+		lines.append(f"        self.weight_shape = {shape}")
+		lines.append("        self.weights = None  # set from the user's weights JSON when apply_weights = 1")
 
 	lines.append("")
 	lines.append("        # Initialize ports with given values")
