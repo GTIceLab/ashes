@@ -1012,6 +1012,61 @@ class vmm_12x4:
         return [self, self, self, self]
 
 
+class vmm4x4:
+    count = 0
+
+    def __init__(self,
+                 input,
+                 num_instances='1',
+                 type='FPAA',
+                 board=['3.0', '3.0a'],
+                 vmm4x4_weights=[[1e-09] * 4 for _ in range(4)],
+                 fix_loc = [0,0,0]):
+        from ashes_fg.fpaa.vmm import vmm_target_string
+        self.input = list(input)
+        self.num_instances = num_instances
+        if not 1 <= len(self.input) <= 4:
+            raise ValueError(f"vmm4x4 takes 1 to 4 inputs, got {len(self.input)}")
+        if vmm4x4_weights and isinstance(vmm4x4_weights[0], list) and len(vmm4x4_weights[0]) > len(self.input):
+            raise ValueError(f"vmm4x4_weights have {len(vmm4x4_weights[0])} input columns but only "
+                             f"{len(self.input)} inputs are connected")
+        # weights[output][input] -> input-major target list, unused slots "X"
+        self.vmm4x4_target = vmm_target_string(vmm4x4_weights, n_in=4, n_out=4)
+        self.fix_loc_enabled = fix_loc[0]
+        self.fix_loc_x = fix_loc[1]
+        self.fix_loc_y = fix_loc[2]
+        self.name = f"vmm4x4_{vmm4x4.count}"
+        vmm4x4.count += 1
+
+    def build(self, top: Module):
+        # Create instance
+        inst = Instance(name=self.name, model="vmm4x4")
+        inst.attrs = {
+            "vmm4x4_target": self.vmm4x4_target
+        }
+        if self.fix_loc_enabled:
+            inst.attrs["fix_loc_enabled"] = self.fix_loc_enabled
+            inst.attrs["fix_loc_x"] = self.fix_loc_x
+            inst.attrs["fix_loc_y"] = self.fix_loc_y
+        top.instances[inst.name] = inst
+        # Create input ports
+        for i, in_net in enumerate(self.input):
+            in_port = Port(name=f"in{i}", direction="input", owner=inst, net=in_net)
+            inst.ports[in_port.name] = in_port
+            in_net.sinks.append(in_port)
+        # Create output ports and nets
+        out_nets = []
+        for j in range(4):
+            out_port = Port(name=f"out{j}", direction="output", owner=inst)
+            inst.ports[out_port.name] = out_port
+            out_net = Net(name=f'net_{inst.name}_out{j}', driver=out_port)
+            out_port.net = out_net
+            top.nets[out_net.name] = out_net
+            out_nets.append(out_net)
+
+        return out_nets
+
+
 class AFE_big_DAC(std_cell):
 	pass
 
