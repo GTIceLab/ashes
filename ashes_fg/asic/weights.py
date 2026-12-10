@@ -53,6 +53,13 @@ def load_weights_file(path):
     return data
 
 
+DONT_CARE = "X"  # weight entry meaning "unused FG, program it off"
+
+
+def _is_weight(v):
+    return v == DONT_CARE or _is_number(v)
+
+
 def _is_number(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
@@ -69,8 +76,8 @@ def check_matrix(name, value, shape):
         if len(row) != cols:
             errors.append(f"'{name}' row {r}: expected {cols} values, got {len(row)}")
         for c, v in enumerate(row):
-            if not _is_number(v):
-                errors.append(f"'{name}'[{r}][{c}]: {v!r} is not a finite number")
+            if not _is_weight(v):
+                errors.append(f"'{name}'[{r}][{c}]: {v!r} is not a finite number or \"X\"")
     return errors
 
 
